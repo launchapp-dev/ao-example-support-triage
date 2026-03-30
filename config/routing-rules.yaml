@@ -1,0 +1,78 @@
+# Support Ticket Routing Rules
+# This file defines how categories map to teams and provides classification guidance.
+# The ticket-classifier agent reads this before classifying tickets.
+
+categories:
+  bug:
+    description: "Software defect, crash, unexpected behavior, or API error"
+    default_team: engineering
+    keywords:
+      - crash, error, broken, not working, failed, exception, 500
+      - can't login, data lost, wrong results, bug, issue
+    priority_overrides:
+      - condition: "mentions data loss or corruption"
+        priority: critical
+      - condition: "mentions service down or completely inaccessible"
+        priority: critical
+      - condition: "affects core workflow (payment processing, auth)"
+        priority: high
+
+  billing:
+    description: "Payment, subscription, invoice, refund, or pricing questions"
+    default_team: billing
+    keywords:
+      - invoice, charge, payment, subscription, refund, price, plan
+      - credit card, billing, overcharged, cancel, upgrade, downgrade
+    priority_overrides:
+      - condition: "payment failed blocking access"
+        priority: high
+      - condition: "unauthorized charge"
+        priority: high
+
+  feature-request:
+    description: "Request for new functionality or enhancement to existing feature"
+    default_team: product
+    keywords:
+      - feature request, would be great if, enhancement, suggestion
+      - add support for, wish you had, roadmap, planned
+    priority_defaults:
+      - default: low
+      - exception: "enterprise customer with contract feature" → high
+
+  account:
+    description: "Account setup, access management, SSO, team permissions, onboarding"
+    default_team: general-support
+    keywords:
+      - account, login, password, SSO, SAML, access, permission
+      - invite, team, onboarding, setup, configure, admin
+    priority_overrides:
+      - condition: "locked out of account with active subscription"
+        priority: high
+
+  general:
+    description: "How-to questions, documentation requests, general inquiries"
+    default_team: general-support
+    keywords:
+      - how do I, how to, where can I find, question, help
+      - documentation, guide, tutorial, example
+
+teams:
+  engineering:
+    display_name: "Engineering Support"
+    sla_note: "Bugs are triaged in daily standup. Critical issues page on-call."
+    escalation_contact: "eng-support@company.com"
+
+  billing:
+    display_name: "Billing & Finance"
+    sla_note: "All billing issues acknowledged within 2 hours during business hours."
+    escalation_contact: "billing@company.com"
+
+  product:
+    display_name: "Product Team"
+    sla_note: "Feature requests logged in product backlog. No resolution SLA."
+    escalation_contact: "product@company.com"
+
+  general-support:
+    display_name: "General Support"
+    sla_note: "First response within 4 hours during business hours."
+    escalation_contact: "support@company.com"

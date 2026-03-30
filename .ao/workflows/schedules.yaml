@@ -1,0 +1,10 @@
+schedules:
+  - id: continuous-monitor
+    cron: "*/15 * * * *"
+    workflow_ref: ticket-monitoring
+    enabled: true
+
+  - id: weekly-kb-review
+    cron: "0 9 * * 1"
+    workflow_ref: kb-review
+    enabled: true

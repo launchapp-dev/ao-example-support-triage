@@ -1,0 +1,40 @@
+# SLA Response Time Thresholds
+# Times are in hours from ticket creation to first substantive response.
+# These are read by the escalation-manager agent to determine SLA breach status.
+
+response_time_targets:
+  critical:
+    first_response_hours: 1
+    resolution_hours: 4
+    escalate_if_no_response_after_hours: 1
+    description: "Service down, data loss, security incident, or revenue-blocking issue"
+
+  high:
+    first_response_hours: 4
+    resolution_hours: 24
+    escalate_if_no_response_after_hours: 4
+    description: "Core feature broken for paid customer, no workaround available"
+
+  medium:
+    first_response_hours: 24
+    resolution_hours: 72
+    escalate_if_no_response_after_hours: 24
+    description: "Non-critical feature broken, workarounds exist"
+
+  low:
+    first_response_hours: 48
+    resolution_hours: 168  # 1 week
+    escalate_if_no_response_after_hours: 72
+    description: "Cosmetic issues, general questions, feature requests"
+
+business_hours:
+  timezone: "America/New_York"
+  start: "09:00"
+  end: "18:00"
+  days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
+  note: "SLA timers pause outside business hours for medium and low priority tickets. Critical and high run 24/7."
+
+repeat_contact_thresholds:
+  escalate_after_contacts: 3
+  lookback_days: 7
+  description: "If a customer contacts us 3+ times about the same issue within 7 days, escalate regardless of priority"

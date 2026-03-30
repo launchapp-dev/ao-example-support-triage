@@ -1,0 +1,208 @@
+phases:
+  ingest-tickets:
+    mode: command
+    command:
+      program: bash
+      args: ["-c", "bash scripts/ingest-tickets.sh"]
+      cwd_mode: project_root
+      timeout_secs: 60
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  classify-tickets:
+    mode: agent
+    agent: ticket-classifier
+    directive: |
+      Process all unclassified tickets from inbox/ and classify each one.
+
+      Steps:
+      1. Read config/routing-rules.yaml to understand the org's category and team definitions
+      2. List all .md files in inbox/ — these are the incoming tickets
+      3. For each ticket, read the full content and produce a classification JSON
+      4. Write each classification to classified/<ticket-id>.json with the required fields:
+         { id, category, priority, team, sentiment, summary, key_phrases, estimated_resolution_hours }
+      5. Build or update classified/index.json — an array of all ticket summaries, appending
+         any new tickets (do not remove existing entries)
+
+      Handle edge cases:
+      - Tickets with no clear category → assign "general" and flag in summary
+      - Tickets that seem to be duplicates → note the duplicate_of field in the JSON
+      - Tickets in non-English → classify as "general", note language in summary
+
+      After processing all tickets, output a summary: total classified, breakdown by category
+      and priority, any tickets that required special handling.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  triage-review:
+    mode: agent
+    agent: support-strategist
+    directive: |
+      Review all critical and high-priority classified tickets and make a triage decision.
+
+      Steps:
+      1. Read classified/index.json to identify all critical and high priority tickets
+      2. For each critical/high ticket, read both inbox/<ticket-id>.md (original) and
+         classified/<ticket-id>.json (classification)
+      3. Read config/escalation-policies.yaml to understand when immediate escalation is warranted
+      4. Assess: does the classification look accurate? Are any tickets mislabeled?
+         Are any tickets so urgent they need immediate escalation before drafting responses?
+
+      Decision contract — produce ONE verdict for the entire batch:
+        - verdict: approve
+          reasoning: "Classifications look accurate for all critical/high tickets. Proceeding to response drafting."
+
+        - verdict: override
+          reasoning: "Found misclassifications."
+          corrections: [
+            { ticket_id: "ticket-XXX", current_priority: "high", correct_priority: "critical",
+              current_team: "product", correct_team: "engineering", reason: "This is a data loss bug, not a feature request." }
+          ]
+
+        - verdict: escalate
+          reasoning: "Ticket(s) require immediate escalation."
+          escalate_tickets: ["ticket-XXX", "ticket-YYY"]
+          escalation_reason: "..."
+    decision_contract:
+      required_fields: [verdict, reasoning]
+
+  draft-responses:
+    mode: agent
+    agent: response-drafter
+    directive: |
+      Generate response drafts for all classified tickets that need responses.
+
+      Steps:
+      1. Read classified/index.json to get the list of all tickets and their classifications
+      2. Check drafts/ — skip any tickets that already have a draft
+      3. For each ticket without a draft:
+         a. Read the original ticket from inbox/<ticket-id>.md
+         b. Read the classification from classified/<ticket-id>.json
+         c. Check knowledge-base/ for relevant articles based on the ticket category
+         d. Read config/sla-thresholds.yaml to set accurate timeline expectations in your draft
+         e. Write the draft to drafts/<ticket-id>.md with required frontmatter
+
+      Prioritize drafts in this order: critical → high → medium → low.
+      For billing tickets, always mention the billing team contact and refund policy timeframe.
+      For bug tickets, always acknowledge the impact and provide a timeline for investigation.
+      For feature requests, thank the customer and explain the feedback process.
+
+      After completing all drafts, summarize: total drafts written, KB articles used, any
+      tickets where confidence was low and why.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  response-review:
+    mode: manual
+    directive: |
+      ## Human Review Required: Response Drafts Ready
+
+      The AI has drafted responses for all classified support tickets. Before these go to customers:
+
+      1. Review each draft in drafts/ — check tone, accuracy, and completeness
+      2. Edit drafts as needed — AI drafts are starting points, not final answers
+      3. Verify KB article references are accurate and links work
+      4. For critical/high priority tickets, verify the support team lead has approved
+      5. Send approved responses to customers via your support platform
+      6. Update ticket status in your ticketing system after sending
+
+      Drafts are in: examples/support-triage/drafts/
+      Knowledge base: examples/support-triage/knowledge-base/
+
+      Approve this gate when all responses have been reviewed and sent (or queued for sending).
+
+  check-escalations:
+    mode: agent
+    agent: escalation-manager
+    directive: |
+      Scan all open tickets for SLA breaches, sentiment deterioration, and repeat contacts.
+
+      Steps:
+      1. Read config/sla-thresholds.yaml for SLA targets by priority level
+      2. Read classified/index.json to get the full ticket list with timestamps and priorities
+      3. For each open ticket (has classification but no resolution yet):
+         a. Read the original ticket from inbox/<ticket-id>.md
+         b. Read the classification from classified/<ticket-id>.json
+         c. Check if a draft exists in drafts/ (draft = response initiated)
+         d. Calculate hours open and compare against SLA thresholds
+         e. Assess customer sentiment in the original message
+         f. Check for repeat contact patterns in the ticket content
+         g. Write your assessment to escalations/<ticket-id>-assessment.json
+      4. After assessing all tickets, produce your final decision contract
+
+      Your decision contract must summarize the entire scan:
+        verdict: escalate | monitor | resolved
+        tickets_assessed: N
+        escalations_needed: ["ticket-XXX", ...] (empty array if none)
+        sla_breaches: ["ticket-XXX", ...]
+        reasoning: clear summary of findings
+    decision_contract:
+      required_fields: [verdict, reasoning]
+
+  escalation-handling:
+    mode: agent
+    agent: support-strategist
+    directive: |
+      Handle all tickets that have been flagged for escalation.
+
+      Steps:
+      1. Read escalations/ to find all *-assessment.json files with escalation verdicts
+      2. Read escalations/ to find any tickets escalated from triage-review
+      3. For each escalated ticket:
+         a. Read the original ticket from inbox/<ticket-id>.md
+         b. Read the classification from classified/<ticket-id>.json
+         c. Read the escalation assessment if it exists
+         d. Read config/escalation-policies.yaml for escalation procedures
+         e. Use sequential-thinking to work through the escalation systematically
+         f. Write a comprehensive escalation brief to escalations/<ticket-id>-brief.md
+
+      Each escalation brief must include:
+        - Customer context (who they are, what they reported, how long the issue has been open)
+        - Root cause analysis (what likely caused this issue)
+        - Business impact assessment (churn risk, revenue impact, reputation risk)
+        - Recommended resolution path with specific owners and timelines
+        - Internal actions needed (e.g. engineering hotfix, billing credit, account manager call)
+        - Customer communication recommendation (what to tell the customer, who should send it)
+        - Compensation or goodwill gesture if warranted
+
+      After handling all escalations, produce a summary report at escalations/summary.md.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  analyze-gaps:
+    mode: agent
+    agent: kb-analyst
+    directive: |
+      Analyze resolved and processed tickets to identify knowledge base gaps.
+
+      Steps:
+      1. Read classified/index.json for all ticket summaries, categories, and key phrases
+      2. Read all files in knowledge-base/ to understand current coverage
+      3. Read drafts/ to understand what topics the response-drafter addressed
+      4. Use sequential-thinking to systematically map ticket topics against KB coverage
+      5. Identify:
+         - Topics asked about 3+ times with no matching KB article (definite gap)
+         - Topics asked about 1-2 times with partial coverage (potential gap)
+         - KB articles that seem outdated based on ticket content (stale content)
+         - Common bug patterns that should have troubleshooting guides
+      6. Write gap analysis to reports/kb-gap-analysis.md (human-readable)
+      7. Write structured data to reports/kb-gap-analysis.json (machine-readable)
+
+      The gap analysis report must include an executive summary, gap inventory with ticket
+      counts, stale article inventory, priority recommendations, and full outlines for
+      the top 3 highest-priority new articles.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  generate-dashboard:
+    mode: command
+    command:
+      program: bash
+      args: ["-c", "bash scripts/generate-dashboard.sh"]
+      cwd_mode: project_root
+      timeout_secs: 120

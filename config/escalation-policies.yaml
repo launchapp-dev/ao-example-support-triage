@@ -1,0 +1,72 @@
+# Escalation Policies
+# Read by support-strategist and escalation-manager agents.
+# Defines when and how to escalate, and what actions to take at each level.
+
+escalation_triggers:
+  automatic:
+    - name: "SLA Breach"
+      description: "Ticket has exceeded the response time SLA for its priority level"
+      action: "Notify team lead, add to escalation queue"
+
+    - name: "Repeat Contact"
+      description: "Customer has contacted us 3+ times about the same issue"
+      action: "Assign dedicated support rep, flag for manager review"
+
+    - name: "Sentiment Deterioration"
+      description: "Customer language is increasingly frustrated across multiple messages"
+      action: "Manager review, consider goodwill gesture"
+
+    - name: "Explicit Escalation Request"
+      description: "Customer has asked to speak to a manager or escalate"
+      action: "Route to manager or senior support rep immediately"
+
+  manual:
+    - name: "Strategist Override"
+      description: "Support strategist determines a ticket needs immediate handling"
+      action: "Move to escalation-handling phase immediately"
+
+escalation_levels:
+  level_1:
+    name: "Team Lead Review"
+    triggers: ["SLA Breach", "Repeat Contact"]
+    response_time_hours: 1
+    actions:
+      - "Team lead reviews and takes ownership"
+      - "Update customer with status and new timeline"
+      - "Flag in team standup"
+
+  level_2:
+    name: "Manager Escalation"
+    triggers: ["Sentiment Deterioration", "Explicit Escalation Request", "Level 1 unresolved after 2 hours"]
+    response_time_hours: 0.5
+    actions:
+      - "Support manager contacts customer directly"
+      - "Consider account credit or service extension"
+      - "Loop in account manager if enterprise customer"
+
+  level_3:
+    name: "Executive Escalation"
+    triggers: ["High-value customer at churn risk", "Media/PR risk", "Security incident"]
+    response_time_hours: 0.25
+    actions:
+      - "VP Customer Success or CEO involvement"
+      - "Legal review if needed"
+      - "Immediate dedicated war room"
+
+goodwill_gestures:
+  small:
+    value: "1 month subscription credit"
+    criteria: "Medium/low priority SLA breach, minor inconvenience"
+
+  medium:
+    value: "3 months subscription credit or upgrade"
+    criteria: "High priority SLA breach, significant customer impact"
+
+  large:
+    value: "Custom arrangement — account team negotiates"
+    criteria: "Critical issue, major business impact, churn risk"
+
+compensation_notes:
+  - "All compensation offers must be approved by billing team"
+  - "Document the reason in the escalation brief"
+  - "Enterprise customers with contracts have specific SLA credits in their agreements"
